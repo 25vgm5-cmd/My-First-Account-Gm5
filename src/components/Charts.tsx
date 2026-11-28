@@ -68,6 +68,166 @@ export const CategoryBarChart: React.FC<{
   );
 };
 
+const DONUT_PALETTE = [
+  '#10B981', // Emerald Green
+  '#F59E0B', // Amber Orange
+  '#3B82F6', // Royal Blue
+  '#8B5CF6', // Violet
+  '#06B6D4', // Cyan
+  '#EC4899', // Pink
+  '#F97316', // Orange
+  '#14B8A6', // Teal
+  '#6366F1', // Indigo
+  '#EAB308', // Yellow
+];
+
+export interface CategoryDonutItem {
+  label: string;
+  amount: number;
+}
+
+export const CategoryDonutChart: React.FC<{
+  items: CategoryDonutItem[];
+  totalLabel: string;
+  totalAmount: number;
+  emptyText: string;
+  currency: CurrencyCode;
+  numberFormat: NumberFormat;
+}> = ({items, totalLabel, totalAmount, emptyText, currency, numberFormat}) => {
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+
+  if (items.length === 0 || totalAmount <= 0) {
+    return (
+      <div className="h-full min-h-[220px] flex items-center justify-center text-sm app-text-muted text-center px-4">
+        {emptyText}
+      </div>
+    );
+  }
+
+  const size = 180;
+  const center = size / 2;
+  const radius = 64;
+  const baseStroke = 24;
+  const circumference = 2 * Math.PI * radius;
+
+  let cumulativeFraction = 0;
+  const slices = items.map((item, idx) => {
+    const fraction = item.amount / totalAmount;
+    const sharePct = (fraction * 100).toFixed(1);
+    const dashLen = fraction * circumference;
+    const dashOffset = -cumulativeFraction * circumference;
+    cumulativeFraction += fraction;
+    return {
+      ...item,
+      idx,
+      color: DONUT_PALETTE[idx % DONUT_PALETTE.length],
+      sharePct,
+      dashLen,
+      dashOffset,
+    };
+  });
+
+  const activeSlice = hoveredIdx !== null ? slices[hoveredIdx] : null;
+
+  return (
+    <div className="h-full flex flex-col sm:flex-row items-center justify-center gap-6">
+      {/* Donut Ring SVG */}
+      <div className="relative shrink-0 w-[180px] h-[180px] flex items-center justify-center">
+        <svg
+          viewBox={`0 0 ${size} ${size}`}
+          className="w-full h-full select-none"
+          role="img"
+          aria-label={totalLabel}
+        >
+          <circle
+            cx={center}
+            cy={center}
+            r={radius}
+            fill="none"
+            stroke="currentColor"
+            strokeOpacity={0.08}
+            strokeWidth={baseStroke}
+          />
+          {slices.map((slice) => {
+            const isHovered = hoveredIdx === slice.idx;
+            const isDimmed = hoveredIdx !== null && !isHovered;
+            return (
+              <circle
+                key={slice.label}
+                cx={center}
+                cy={center}
+                r={radius}
+                fill="none"
+                stroke={slice.color}
+                strokeWidth={isHovered ? baseStroke + 3 : baseStroke}
+                strokeDasharray={`${slice.dashLen} ${circumference}`}
+                strokeDashoffset={slice.dashOffset}
+                transform={`rotate(-90 ${center} ${center})`}
+                opacity={isDimmed ? 0.35 : 1}
+                className="cursor-pointer transition-all duration-150"
+                onMouseEnter={() => setHoveredIdx(slice.idx)}
+                onMouseLeave={() => setHoveredIdx(null)}
+              />
+            );
+          })}
+        </svg>
+
+        {/* Center Summary */}
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-6">
+          <span className="text-[11px] app-text-muted leading-tight truncate max-w-[104px]">
+            {activeSlice ? activeSlice.label : totalLabel}
+          </span>
+          <span className="mt-0.5 text-base font-bold font-mono-tabular leading-tight">
+            {formatMoney(
+              activeSlice ? activeSlice.amount : totalAmount,
+              currency,
+              numberFormat
+            )}
+          </span>
+          {activeSlice && (
+            <span className="mt-0.5 text-[10px] font-mono-tabular app-text-muted">
+              {activeSlice.sharePct}%
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Category Legend Table */}
+      <div className="w-full flex-1 min-w-0 divide-y app-border app-zoom-list">
+        {slices.map((slice) => {
+          const isHovered = hoveredIdx === slice.idx;
+          return (
+            <div
+              key={slice.label}
+              onMouseEnter={() => setHoveredIdx(slice.idx)}
+              onMouseLeave={() => setHoveredIdx(null)}
+              className={`py-2.5 px-1.5 flex items-center justify-between gap-3 rounded transition-colors cursor-default ${
+                isHovered ? 'bg-black/5 dark:bg-white/[0.04]' : ''
+              }`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span
+                  className="w-2.5 h-2.5 rounded-full shrink-0"
+                  style={{backgroundColor: slice.color}}
+                />
+                <span className="font-medium truncate">{slice.label}</span>
+              </div>
+              <div className="flex items-center gap-3 shrink-0 font-mono-tabular">
+                <span className="font-semibold">
+                  {formatMoney(slice.amount, currency, numberFormat)}
+                </span>
+                <span className="app-text-muted w-11 text-right text-xs">
+                  {slice.sharePct}%
+                </span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
 export interface MonthlySeriesPoint {
   monthIndex: number; // 0..11
   label: string;

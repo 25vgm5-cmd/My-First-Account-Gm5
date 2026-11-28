@@ -41,6 +41,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
     restoreFromTrash,
     permanentlyDeleteTrash,
     emptyTrash,
+    updateSettings,
   } = useVault();
 
   const [search, setSearch] = useState('');
@@ -69,6 +70,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
   const catMap = useMemo(() => new Map(categories.map((c) => [c.id, c.name])), [categories]);
 
   const duplicateExtras = useMemo(() => {
+    const ignoredSet = new Set(settings.ignoredDuplicateIds || []);
     const seen = new Map<string, Transaction>();
     const extras: Transaction[] = [];
     const sortedAsc = [...transactions].sort((a, b) => a.createdAt - b.createdAt);
@@ -76,13 +78,15 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
       const normalizedNotes = (tx.notes || '').replace(/\s+/g, ' ').trim().toLowerCase();
       const key = `${tx.date}|${tx.type}|${Math.round(tx.amount * 100)}|${normalizedNotes}`;
       if (seen.has(key)) {
-        extras.push(tx);
+        if (!ignoredSet.has(tx.id)) {
+          extras.push(tx);
+        }
       } else {
         seen.set(key, tx);
       }
     }
     return extras.sort((a, b) => b.date.localeCompare(a.date));
-  }, [transactions]);
+  }, [transactions, settings.ignoredDuplicateIds]);
 
   const filteredAndSorted = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -207,6 +211,27 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
       return;
     }
     void executeCleanAllDuplicates();
+  };
+
+  const handleIgnoreDuplicate = async (txId: string) => {
+    const existingIds = new Set(transactions.map((tx) => tx.id));
+    const currentIgnored = (settings.ignoredDuplicateIds || []).filter((id) => existingIds.has(id));
+    const nextIgnored = Array.from(new Set([...currentIgnored, txId]));
+    await updateSettings({ignoredDuplicateIds: nextIgnored});
+    if (duplicateExtras.length <= 1) {
+      setShowDuplicatesModal(false);
+    }
+  };
+
+  const handleIgnoreAllDuplicates = async () => {
+    if (duplicateExtras.length === 0) return;
+    const existingIds = new Set(transactions.map((tx) => tx.id));
+    const currentIgnored = (settings.ignoredDuplicateIds || []).filter((id) => existingIds.has(id));
+    const nextIgnored = Array.from(
+      new Set([...currentIgnored, ...duplicateExtras.map((dup) => dup.id)])
+    );
+    await updateSettings({ignoredDuplicateIds: nextIgnored});
+    setShowDuplicatesModal(false);
   };
 
   return (
@@ -673,7 +698,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
               <div>
                 <h2 className="text-lg font-semibold">Duplicate Entries Detected</h2>
                 <p className="text-xs app-text-muted mt-0.5">
-                  The extra copies below share the exact same date, type, amount, and notes. Removing moves only the duplicate copy safely to Trash.
+                  The entries below share the same date, type, amount, and notes. Choose Ignore to keep valid repeat entries, or Remove Copy to move an accidental duplicate to Trash.
                 </p>
               </div>
               <button
@@ -717,31 +742,50 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                         {dup.notes ? ` · ${dup.notes}` : ''}
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(dup)}
-                      className="rounded-lg border border-rose-500/40 px-3 py-1.5 text-xs font-medium text-rose-400 hover:bg-rose-500/10 min-h-[36px] shrink-0"
-                    >
-                      Remove Copy
-                    </button>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => void handleIgnoreDuplicate(dup.id)}
+                        className="rounded-lg border app-border px-3 py-1.5 text-xs font-medium app-text-secondary hover:opacity-80 min-h-[36px]"
+                      >
+                        Ignore (Keep)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(dup)}
+                        className="rounded-lg border border-rose-500/40 px-3 py-1.5 text-xs font-medium text-rose-400 hover:bg-rose-500/10 min-h-[36px]"
+                      >
+                        Remove Copy
+                      </button>
+                    </div>
                   </div>
                 ))
               )}
             </div>
 
-            <div className="pt-3 border-t app-border flex items-center justify-between gap-3">
+            <div className="pt-3 border-t app-border flex flex-wrap items-center justify-between gap-2">
               {duplicateExtras.length > 0 ? (
-                <button
-                  type="button"
-                  disabled={cleaningDuplicates}
-                  onClick={() => void handleCleanAllDuplicates()}
-                  className="rounded-lg px-4 py-2 text-xs font-semibold text-white min-h-[38px] disabled:opacity-50"
-                  style={{backgroundColor: 'var(--accent-primary)'}}
-                >
-                  {cleaningDuplicates
-                    ? 'Removing...'
-                    : `Remove All ${duplicateExtras.length} Duplicate Copies`}
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={cleaningDuplicates}
+                    onClick={() => void handleIgnoreAllDuplicates()}
+                    className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2 text-xs font-semibold text-emerald-500 hover:bg-emerald-500/20 min-h-[38px] disabled:opacity-50"
+                  >
+                    Ignore All ({duplicateExtras.length})
+                  </button>
+                  <button
+                    type="button"
+                    disabled={cleaningDuplicates}
+                    onClick={() => void handleCleanAllDuplicates()}
+                    className="rounded-lg px-3.5 py-2 text-xs font-semibold text-white min-h-[38px] disabled:opacity-50"
+                    style={{backgroundColor: 'var(--accent-primary)'}}
+                  >
+                    {cleaningDuplicates
+                      ? 'Removing...'
+                      : `Remove All (${duplicateExtras.length})`}
+                  </button>
+                </div>
               ) : (
                 <span />
               )}

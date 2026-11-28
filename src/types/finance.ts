@@ -1,5 +1,5 @@
 export const APP_NAME = 'MyFirst Account';
-export const APP_VERSION = '1.34';
+export const APP_VERSION = '1.37';
 
 export type Language = 'en' | 'ta' | 'tanglish';
 
@@ -185,6 +185,7 @@ export interface AppSettings {
   autoMonthlyBackupEnabled: boolean;
   schemaVersion: number;
   fontZoom?: FontZoomSettings;
+  ignoredDuplicateIds?: string[];
 }
 
 export interface EncryptedEnvelope {
