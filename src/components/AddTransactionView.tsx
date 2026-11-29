@@ -325,64 +325,50 @@ export const AddTransactionView: React.FC<AddTransactionViewProps> = ({
 
   return (
     <div className="space-y-5">
-      <div className="app-sticky-header -mt-6 pt-6 -mx-4 px-4 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 pb-4 border-b app-border space-y-3">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
-            {t(settings.language, 'addTransaction')}
-          </h1>
-          <p className="mt-1 text-xs sm:text-sm app-text-muted">
-            All amounts are encrypted individually before saving to IndexedDB.
-          </p>
-        </div>
-
-        {/* Quick Form / Guided Mode Segmented Switcher */}
-        <div className="inline-flex p-1 rounded-xl border app-border app-surface-elevated">
-          <button
-            type="button"
-            onClick={() => handleSwitchMode('quick')}
-            className={`px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors min-h-[36px] ${
-              entryMode === 'quick'
-                ? 'app-surface text-[var(--text-primary)] shadow-sm border app-border'
-                : 'app-text-muted hover:opacity-85'
-            }`}
-          >
-            Quick Form
-          </button>
-          <button
-            type="button"
-            onClick={() => handleSwitchMode('guided')}
-            className={`px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors min-h-[36px] ${
-              entryMode === 'guided'
-                ? 'app-surface text-[var(--text-primary)] shadow-sm border app-border'
-                : 'app-text-muted hover:opacity-85'
-            }`}
-          >
-            Guided Mode
-          </button>
-        </div>
+      <div className="app-sticky-header -mt-6 pt-6 -mx-4 px-4 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 pb-4 border-b app-border">
+        <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
+          {t(settings.language, 'addTransaction')}
+        </h1>
+        <p className="mt-1 text-xs sm:text-sm app-text-muted">
+          All amounts are encrypted individually before saving to IndexedDB.
+        </p>
       </div>
 
       <form
         onSubmit={handleSubmit}
         className="max-w-3xl mx-auto rounded-xl border app-surface p-4 sm:p-6 space-y-4"
       >
-        {/* Latest Added Entry (Last 1) directly above Classification / Guided Steps */}
+        {/* Latest Added Entry (Last 1) + inline Quick Form / Guided Mode toggle */}
         <div className="rounded-xl border app-border app-surface-elevated overflow-hidden">
-          <div className="px-4 py-2.5 border-b app-border flex items-center justify-between gap-2">
+          <div className="px-4 py-2.5 border-b app-border flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-xs sm:text-sm font-semibold">Latest Added Entries</h2>
               <p className="text-[11px] app-text-muted">Last 1 recorded transaction</p>
             </div>
-            {editingTxId && (
+            <div className="inline-flex p-1 rounded-xl border app-border app-surface shrink-0">
               <button
                 type="button"
-                onClick={resetFormFields}
-                className="inline-flex items-center gap-1 rounded-lg border app-border px-2.5 py-1 text-[11px] font-medium app-text-secondary hover:opacity-80"
+                onClick={() => handleSwitchMode('quick')}
+                className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors min-h-[32px] ${
+                  entryMode === 'quick'
+                    ? 'app-surface-elevated text-[var(--text-primary)] shadow-sm border app-border'
+                    : 'app-text-muted hover:opacity-85'
+                }`}
               >
-                <X className="w-3 h-3" />
-                <span>Cancel Edit</span>
+                Quick Form
               </button>
-            )}
+              <button
+                type="button"
+                onClick={() => handleSwitchMode('guided')}
+                className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors min-h-[32px] ${
+                  entryMode === 'guided'
+                    ? 'app-surface-elevated text-[var(--text-primary)] shadow-sm border app-border'
+                    : 'app-text-muted hover:opacity-85'
+                }`}
+              >
+                Guided Mode
+              </button>
+            </div>
           </div>
 
           {!latestEntry ? (
@@ -450,6 +436,14 @@ export const AddTransactionView: React.FC<AddTransactionViewProps> = ({
         {editingTxId && (
           <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-300">
             <span>Editing last recorded entry (no Master Password required).</span>
+            <button
+              type="button"
+              onClick={resetFormFields}
+              className="inline-flex items-center gap-1 rounded-lg border border-amber-500/40 px-2.5 py-1 text-[11px] font-medium text-amber-200 hover:opacity-80 shrink-0"
+            >
+              <X className="w-3 h-3" />
+              <span>Cancel Edit</span>
+            </button>
           </div>
         )}
 

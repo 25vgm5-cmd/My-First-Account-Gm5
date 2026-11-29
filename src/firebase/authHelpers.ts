@@ -89,6 +89,15 @@ export async function loginWithGoogle(): Promise<User> {
     const cred = await signInWithPopup(auth, googleProvider);
     return cred.user;
   } catch (err) {
+    const isNativeCapacitor = Boolean(
+      typeof window !== 'undefined' &&
+        (window as unknown as {Capacitor?: {isNativePlatform?: () => boolean}}).Capacitor?.isNativePlatform?.()
+    );
+    if (isNativeCapacitor) {
+      throw new Error(
+        'Google popup sign-in is restricted inside the Android APK WebView. Please use Email & Password Sign-In below (or tap Forgot Password with your Gmail to set a Cloud password).'
+      );
+    }
     throw new Error(mapFirebaseAuthError(err));
   }
 }
