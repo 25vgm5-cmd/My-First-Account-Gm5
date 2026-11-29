@@ -21,7 +21,14 @@ import {AnnualReportsView} from './components/AnnualReportsView';
 import {AddTransactionView} from './components/AddTransactionView';
 import {BackupView} from './components/BackupView';
 import {BrandTitle} from './components/BrandTitle';
+import {CloudAuthModal} from './components/CloudAuthModal';
+import {CloudMigrationModal} from './components/CloudMigrationModal';
+import {
+  CloudStatusCompactButton,
+  CloudStatusSidebarCard,
+} from './components/CloudStatusBadge';
 import {DashboardView} from './components/DashboardView';
+import {ErrorBoundary} from './components/ErrorBoundary';
 import {LockScreen} from './components/LockScreen';
 import {MonthlyReportsView} from './components/MonthlyReportsView';
 import {OnboardingWizard} from './components/OnboardingWizard';
@@ -31,6 +38,7 @@ import {OfflineIndicator, PWAInstallButton} from './components/PWAComponents';
 import {SecurityView} from './components/SecurityView';
 import {TransactionModal} from './components/TransactionModal';
 import {TransactionsView} from './components/TransactionsView';
+import {CloudProvider, useCloud} from './context/CloudContext';
 import {VaultProvider, useVault} from './context/VaultContext';
 import {t} from './i18n/translations';
 import type {ActiveTab, Transaction, TransactionType} from './types/finance';
@@ -39,6 +47,7 @@ import {getNextThemeMode, getThemeSwitchLabel} from './utils/themeUtils';
 
 const AppShell: React.FC = () => {
   const {status, settings, summary, setTheme, lockVault} = useVault();
+  const {migrationResult, dismissMigrationResult} = useCloud();
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
@@ -68,6 +77,8 @@ const AppShell: React.FC = () => {
     return (
       <>
         <OnboardingWizard />
+        <CloudAuthModal />
+        <CloudMigrationModal />
         <OfflineIndicator />
       </>
     );
@@ -77,6 +88,8 @@ const AppShell: React.FC = () => {
     return (
       <>
         <LockScreen />
+        <CloudAuthModal />
+        <CloudMigrationModal />
         <OfflineIndicator />
       </>
     );
@@ -206,6 +219,8 @@ const AppShell: React.FC = () => {
             </div>
           </div>
 
+          <CloudStatusSidebarCard />
+
           <PWAInstallButton alwaysShow />
 
           <button
@@ -225,6 +240,7 @@ const AppShell: React.FC = () => {
         <div className="h-12 px-3.5 sm:px-4 flex items-center justify-between gap-2.5">
           <BrandTitle size="mobile" />
           <div className="flex items-center gap-1.5 shrink-0">
+            <CloudStatusCompactButton />
             <PWAInstallButton compact />
             <button
               type="button"
@@ -371,6 +387,9 @@ const AppShell: React.FC = () => {
                   );
                 })}
             </div>
+            <div className="pt-2 border-t app-border" onClick={() => setMobileMenuOpen(false)}>
+              <CloudStatusSidebarCard />
+            </div>
           </div>
         </div>
       )}
@@ -381,6 +400,20 @@ const AppShell: React.FC = () => {
         defaultType={defaultTxType}
         onClose={() => setModalOpen(false)}
       />
+      <CloudAuthModal />
+      <CloudMigrationModal />
+      {migrationResult && (
+        <div className="no-print fixed bottom-20 lg:bottom-6 right-4 z-40 max-w-sm flex items-start gap-3 rounded-xl border border-emerald-500/40 app-surface-elevated px-4 py-3 text-xs shadow-lg">
+          <span className="text-emerald-400 font-medium leading-relaxed">{migrationResult}</span>
+          <button
+            type="button"
+            onClick={dismissMigrationResult}
+            className="app-text-muted hover:opacity-80 shrink-0"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
       <OfflineIndicator />
     </div>
   );
@@ -388,8 +421,12 @@ const AppShell: React.FC = () => {
 
 export default function App() {
   return (
-    <VaultProvider>
-      <AppShell />
-    </VaultProvider>
+    <ErrorBoundary>
+      <VaultProvider>
+        <CloudProvider>
+          <AppShell />
+        </CloudProvider>
+      </VaultProvider>
+    </ErrorBoundary>
   );
 }

@@ -1,0 +1,321 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Private user account profile and local IndexedDB migration receipt.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 320
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "migratedAt": {
+          "type": "number"
+        },
+        "migratedCounts": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "number"
+        }
+      },
+      "required": ["uid", "createdAt", "updatedAt"]
+    },
+    "TransactionDoc": {
+      "title": "Transaction",
+      "description": "User income or expense ledger entry synchronized across devices.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "amount": {
+          "type": "number"
+        },
+        "categoryId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["income", "expense"]
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "number"
+        }
+      },
+      "required": ["id", "ownerId", "date", "amount", "categoryId", "type", "notes", "createdAt", "updatedAt"]
+    },
+    "CategoryDoc": {
+      "title": "Category",
+      "description": "User-defined or default income/expense category.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "type": {
+          "type": "string",
+          "enum": ["income", "expense"]
+        },
+        "isFixed": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "number"
+        }
+      },
+      "required": ["id", "ownerId", "name", "type", "isFixed", "createdAt", "updatedAt"]
+    },
+    "SettingsDoc": {
+      "title": "App Settings",
+      "description": "User preferences including opening balance, currency, date format, theme, font zoom, and ignored duplicates.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "language": {
+          "type": "string",
+          "enum": ["en", "ta", "tanglish"]
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["INR", "USD", "EUR", "GBP", "SGD", "AED", "MYR"]
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["dark", "gray", "custom"]
+        },
+        "customTheme": {
+          "type": "object"
+        },
+        "dateFormat": {
+          "type": "string",
+          "enum": ["DD-MM-YYYY", "DD/MM/YYYY", "MM/DD/YYYY", "YYYY-MM-DD", "DD MMM YYYY"]
+        },
+        "timeFormat": {
+          "type": "string",
+          "enum": ["12h", "24h"]
+        },
+        "numberFormat": {
+          "type": "string",
+          "enum": ["indian", "international"]
+        },
+        "openingBalance": {
+          "type": "number"
+        },
+        "openingBalanceDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "autoLockMinutes": {
+          "type": "number"
+        },
+        "confirmOnSensitiveActions": {
+          "type": "boolean"
+        },
+        "autoMonthlyBackupEnabled": {
+          "type": "boolean"
+        },
+        "schemaVersion": {
+          "type": "number"
+        },
+        "fontZoom": {
+          "type": "object"
+        },
+        "ignoredDuplicateIds": {
+          "type": "array"
+        },
+        "updatedAt": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "language",
+        "currency",
+        "theme",
+        "dateFormat",
+        "numberFormat",
+        "openingBalance",
+        "openingBalanceDate",
+        "autoLockMinutes",
+        "confirmOnSensitiveActions",
+        "autoMonthlyBackupEnabled",
+        "schemaVersion",
+        "updatedAt"
+      ]
+    },
+    "TrashDoc": {
+      "title": "Trash Item",
+      "description": "Soft-deleted transaction retained in Trash to allow restore and prevent multi-device resurrection.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "transaction": {
+          "type": "object"
+        },
+        "deletedAt": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "number"
+        }
+      },
+      "required": ["id", "ownerId", "transaction", "deletedAt", "updatedAt"]
+    },
+    "BackupDoc": {
+      "title": "Encrypted Cloud Snapshot",
+      "description": "Monthly encrypted backup snapshot metadata and bounded ciphertext.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "monthKey": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^\\d{4}-\\d{2}$"
+        },
+        "createdAt": {
+          "type": "number"
+        },
+        "transactionCount": {
+          "type": "number"
+        },
+        "iv": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "ciphertext": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 800000
+        },
+        "updatedAt": {
+          "type": "number"
+        }
+      },
+      "required": ["id", "ownerId", "monthKey", "createdAt", "transactionCount", "iv", "ciphertext", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {"$ref": "#/entities/UserProfile"},
+      "description": "Authenticated user's private profile and local-to-cloud migration status."
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": {"$ref": "#/entities/TransactionDoc"},
+      "description": "User's personal income and expense transactions."
+    },
+    "/users/{userId}/categories/{categoryId}": {
+      "schema": {"$ref": "#/entities/CategoryDoc"},
+      "description": "User's income and expense categories."
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": {"$ref": "#/entities/SettingsDoc"},
+      "description": "User's preferences, theme, opening balance, and ignored duplicate IDs."
+    },
+    "/users/{userId}/trash/{trashId}": {
+      "schema": {"$ref": "#/entities/TrashDoc"},
+      "description": "User's Trash bin items synchronized to prevent deleted-record resurrection."
+    },
+    "/users/{userId}/backups/{backupId}": {
+      "schema": {"$ref": "#/entities/BackupDoc"},
+      "description": "User's encrypted monthly vault snapshots bounded under Firestore's 1 MiB limit."
+    }
+  }
+}

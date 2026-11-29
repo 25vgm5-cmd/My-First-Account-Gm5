@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
+  Cloud,
   Cpu,
   Eye,
   EyeOff,
@@ -11,6 +12,7 @@ import {
   Upload,
 } from 'lucide-react';
 import {benchmarkPBKDF2} from '../crypto/webCrypto';
+import {useCloud} from '../context/CloudContext';
 import {useVault} from '../context/VaultContext';
 import {t} from '../i18n/translations';
 import type {
@@ -25,6 +27,7 @@ import {BrandTitle} from './BrandTitle';
 
 export const OnboardingWizard: React.FC = () => {
   const {initializeNewVault, restoreFromBackupFile, setTheme} = useVault();
+  const {user, openAuthModal, cloudPrefillSettings} = useCloud();
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [language, setLanguage] = useState<Language>('en');
@@ -55,6 +58,24 @@ export const OnboardingWizard: React.FC = () => {
   const [backupFileName, setBackupFileName] = useState('');
   const [backupPassword, setBackupPassword] = useState('');
   const [restoring, setRestoring] = useState(false);
+  const [appliedCloudPrefill, setAppliedCloudPrefill] = useState(false);
+
+  useEffect(() => {
+    if (!cloudPrefillSettings || appliedCloudPrefill) return;
+    setLanguage(cloudPrefillSettings.language);
+    setCurrency(cloudPrefillSettings.currency);
+    setThemeMode(cloudPrefillSettings.theme);
+    void setTheme(cloudPrefillSettings.theme);
+    setDateFormat(cloudPrefillSettings.dateFormat);
+    setNumberFormat(cloudPrefillSettings.numberFormat);
+    const bal = cloudPrefillSettings.openingBalance || 0;
+    setOpeningBalanceType(bal < 0 ? 'expense' : 'income');
+    setOpeningBalance(String(Math.abs(bal)));
+    if (cloudPrefillSettings.openingBalanceDate) {
+      setOpeningBalanceDate(cloudPrefillSettings.openingBalanceDate);
+    }
+    setAppliedCloudPrefill(true);
+  }, [cloudPrefillSettings, appliedCloudPrefill, setTheme]);
 
   const runBenchmark = async () => {
     setBenchmarking(true);
@@ -175,18 +196,34 @@ export const OnboardingWizard: React.FC = () => {
               Step {step} of 3 · Offline AES-256-GCM Encrypted Personal Finance Vault
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              setError('');
-              setShowRestore((v) => !v);
-            }}
-            className="inline-flex items-center gap-2 rounded-lg border app-border px-3.5 py-2 text-xs font-medium hover:opacity-80 transition-opacity whitespace-nowrap shrink-0 min-h-[40px]"
-          >
-            <Upload className="w-3.5 h-3.5" />
-            <span>{showRestore ? 'Back to Setup' : 'Restore Backup'}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={openAuthModal}
+              className="inline-flex items-center gap-2 rounded-lg border app-border px-3.5 py-2 text-xs font-medium hover:opacity-80 transition-opacity whitespace-nowrap shrink-0 min-h-[40px]"
+            >
+              <Cloud className="w-3.5 h-3.5" style={{color: 'var(--accent-primary)'}} />
+              <span>{user ? `Cloud: ${user.email}` : 'Cloud Sign In'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setError('');
+                setShowRestore((v) => !v);
+              }}
+              className="inline-flex items-center gap-2 rounded-lg border app-border px-3.5 py-2 text-xs font-medium hover:opacity-80 transition-opacity whitespace-nowrap shrink-0 min-h-[40px]"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              <span>{showRestore ? 'Back to Setup' : 'Restore Backup'}</span>
+            </button>
+          </div>
         </div>
+
+        {user && !showRestore && (
+          <div className="mt-4 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-400">
+            Signed in to Cloud as <span className="font-semibold">{user.email}</span>. Finish setting your local device unlock key below to download and encrypt your cloud ledger on this device.
+          </div>
+        )}
 
         {/* Step progress bar */}
         {!showRestore && (

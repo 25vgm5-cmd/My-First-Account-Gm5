@@ -1,20 +1,39 @@
 import React, {useState} from 'react';
 import {
+  AlertCircle,
   AlertOctagon,
+  Cloud,
+  CloudOff,
   Database,
   Eye,
   EyeOff,
   KeyRound,
   Lock,
+  LogOut,
   Minus,
   Plus,
+  RefreshCw,
   ShieldCheck,
   Trash2,
 } from 'lucide-react';
+import {useCloud} from '../context/CloudContext';
 import {useVault} from '../context/VaultContext';
 import {CURRENT_DB_VERSION} from '../db/indexedDb';
 import {t} from '../i18n/translations';
+import type {CloudSyncState} from '../types/finance';
 import {PasswordConfirmModal} from './PasswordConfirmModal';
+
+const CLOUD_STATUS_BADGE: Record<
+  CloudSyncState,
+  {label: string; color: string; bg: string}
+> = {
+  disconnected: {label: 'Signed Out', color: 'var(--text-muted)', bg: 'transparent'},
+  connected: {label: 'Connected', color: '#38BDF8', bg: 'rgba(56, 189, 248, 0.12)'},
+  syncing: {label: 'Syncing...', color: '#F59E0B', bg: 'rgba(245, 158, 11, 0.12)'},
+  synced: {label: 'Synced', color: '#10B981', bg: 'rgba(16, 185, 129, 0.12)'},
+  offline: {label: 'Offline', color: '#94A3B8', bg: 'rgba(148, 163, 184, 0.14)'},
+  error: {label: 'Sync Error', color: '#F43F5E', bg: 'rgba(244, 63, 94, 0.12)'},
+};
 
 export const SecurityView: React.FC = () => {
   const {
@@ -29,6 +48,15 @@ export const SecurityView: React.FC = () => {
     deleteAllTransactions,
     secureResetAllData,
   } = useVault();
+  const {
+    user,
+    syncState,
+    syncError,
+    lastSyncedAt,
+    openAuthModal,
+    syncNow,
+    signOutCloud,
+  } = useCloud();
 
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -166,6 +194,106 @@ export const SecurityView: React.FC = () => {
           {error}
         </div>
       )}
+
+      {/* Cloud Sync · Sign In & Multi-Device Account Card */}
+      <div className="rounded-xl border app-surface p-5 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <Cloud className="w-4 h-4 text-emerald-500 shrink-0" />
+              <h2 className="text-base font-semibold">Cloud Sync &amp; Account</h2>
+            </div>
+            <p className="text-xs app-text-muted mt-0.5">
+              {user
+                ? `Signed in as ${user.displayName ? `${user.displayName} (${user.email})` : user.email}`
+                : 'Sign in with Email/Password or Google to sync your ledger safely across devices.'}
+            </p>
+          </div>
+
+          {user && (
+            <span
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold shrink-0"
+              style={{
+                color: CLOUD_STATUS_BADGE[syncState].color,
+                backgroundColor: CLOUD_STATUS_BADGE[syncState].bg,
+              }}
+            >
+              {syncState === 'syncing' ? (
+                <RefreshCw className="w-3 h-3 animate-spin" />
+              ) : syncState === 'offline' ? (
+                <CloudOff className="w-3 h-3" />
+              ) : syncState === 'error' ? (
+                <AlertCircle className="w-3 h-3" />
+              ) : (
+                <span
+                  className="w-2 h-2 rounded-full"
+                  style={{backgroundColor: CLOUD_STATUS_BADGE[syncState].color}}
+                />
+              )}
+              <span>{CLOUD_STATUS_BADGE[syncState].label}</span>
+            </span>
+          )}
+        </div>
+
+        {syncError && user && (
+          <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-400">
+            {syncError}
+          </div>
+        )}
+
+        {user ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div className="text-xs app-text-muted font-mono-tabular">
+              {lastSyncedAt
+                ? `Last synced: ${new Date(lastSyncedAt).toLocaleTimeString()}`
+                : 'Real-time sync active'}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void syncNow()}
+                className="inline-flex items-center gap-1.5 rounded-lg border app-border px-3 py-2 text-xs font-medium app-text-secondary hover:opacity-80 min-h-[38px]"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${syncState === 'syncing' ? 'animate-spin' : ''}`}
+                />
+                <span>Sync Now</span>
+              </button>
+              <button
+                type="button"
+                onClick={openAuthModal}
+                className="inline-flex items-center gap-1.5 rounded-lg border app-border px-3 py-2 text-xs font-medium app-text-secondary hover:opacity-80 min-h-[38px]"
+              >
+                <Cloud className="w-3.5 h-3.5" />
+                <span>Account Details</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void signOutCloud()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/40 px-3 py-2 text-xs font-medium text-rose-400 hover:bg-rose-500/10 min-h-[38px]"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Logout</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <span className="text-xs app-text-muted">
+              Currently using encrypted local IndexedDB vault only.
+            </span>
+            <button
+              type="button"
+              onClick={openAuthModal}
+              className="inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-xs font-semibold text-white min-h-[40px] active:scale-[0.99] transition-transform"
+              style={{backgroundColor: 'var(--accent-primary)'}}
+            >
+              <Cloud className="w-4 h-4" />
+              <span>Cloud Sync · Sign In</span>
+            </button>
+          </div>
+        )}
+      </div>
 
       {/* Quick PIN & Auto-Lock Row */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">

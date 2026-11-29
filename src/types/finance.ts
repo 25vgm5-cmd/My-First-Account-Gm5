@@ -1,5 +1,5 @@
 export const APP_NAME = 'MyFirst Account';
-export const APP_VERSION = '1.37';
+export const APP_VERSION = '1.40';
 
 export type Language = 'en' | 'ta' | 'tanglish';
 
@@ -186,6 +186,7 @@ export interface AppSettings {
   schemaVersion: number;
   fontZoom?: FontZoomSettings;
   ignoredDuplicateIds?: string[];
+  updatedAt?: number;
 }
 
 export interface EncryptedEnvelope {
@@ -288,3 +289,12 @@ export type ActiveTab =
   | 'backup'
   | 'security'
   | 'preferences';
+
+export type CloudSyncState = 'disconnected' | 'connected' | 'syncing' | 'synced' | 'offline' | 'error';
+
+export interface CloudMigrationCounts {
+  transactions: number;
+  categories: number;
+  trash: number;
+  hasSettings: boolean;
+}

@@ -154,6 +154,27 @@ interface VaultContextValue {
   ) => Promise<{addedCount: number; skippedDuplicates: number; addedCategories: number}>;
   deleteAllTransactions: (password: string) => Promise<void>;
   secureResetAllData: (password: string) => Promise<void>;
+  registerSyncSink: (sink: VaultSyncSink | null) => void;
+  applyRemoteCloudState: (patch: {
+    transactions?: Transaction[];
+    categories?: Category[];
+    settings?: AppSettings | null;
+    trash?: TrashItem[];
+    replaceAll?: boolean;
+  }) => Promise<void>;
+}
+
+export interface VaultSyncSink {
+  onTransactionUpsert?: (tx: Transaction) => void;
+  onTransactionsBatchUpsert?: (txs: Transaction[]) => void;
+  onTransactionDelete?: (txId: string) => void;
+  onCategoryUpsert?: (cat: Category) => void;
+  onCategoryDelete?: (catId: string) => void;
+  onSettingsUpdate?: (settings: AppSettings) => void;
+  onTrashUpsert?: (item: TrashItem) => void;
+  onTrashDelete?: (trashId: string) => void;
+  onBackupUpsert?: (rec: AutoBackupRecord) => void;
+  onClearAllTransactions?: (txIds: string[], trashIds: string[]) => void;
 }
 
 const DEFAULT_SETTINGS: AppSettings = {
@@ -229,6 +250,16 @@ export const VaultProvider: React.FC<{children: React.ReactNode}> = ({children})
   // Active DEK resides ONLY in memory while vault is unlocked
   const dekRef = useRef<CryptoKey | null>(null);
   const idleTimerRef = useRef<number | null>(null);
+  const syncSinkRef = useRef<VaultSyncSink | null>(null);
+  const transactionsRef = useRef<Transaction[]>([]);
+  const categoriesRef = useRef<Category[]>([]);
+  const settingsRef = useRef<AppSettings>(DEFAULT_SETTINGS);
+  const trashRef = useRef<TrashItem[]>([]);
+
+  transactionsRef.current = transactions;
+  categoriesRef.current = categories;
+  settingsRef.current = settings;
+  trashRef.current = trash;
 
   const themeRef = useRef<ThemeMode>(DEFAULT_SETTINGS.theme);
   const customThemeRef = useRef<CustomThemeColors>(DEFAULT_CUSTOM_THEME);
@@ -553,11 +584,14 @@ export const VaultProvider: React.FC<{children: React.ReactNode}> = ({children})
 
   const updateSettings = useCallback(async (partial: Partial<AppSettings>) => {
     const dek = requireDEK();
-    setSettings((prev) => {
-      const next = {...prev, ...partial};
-      void saveEncryptedSettings(dek, next);
-      return next;
-    });
+    const next: AppSettings = {
+      ...settingsRef.current,
+      ...partial,
+      updatedAt: partial.updatedAt ?? Date.now(),
+    };
+    setSettings(next);
+    await saveEncryptedSettings(dek, next);
+    syncSinkRef.current?.onSettingsUpdate?.(next);
   }, []);
 
   const setTheme = useCallback(
@@ -624,6 +658,7 @@ export const VaultProvider: React.FC<{children: React.ReactNode}> = ({children})
           a.date !== b.date ? b.date.localeCompare(a.date) : b.createdAt - a.createdAt
         )
       );
+      syncSinkRef.current?.onTransactionUpsert?.(tx);
       return tx;
     },
     []
@@ -657,6 +692,7 @@ export const VaultProvider: React.FC<{children: React.ReactNode}> = ({children})
           a.date !== b.date ? b.date.localeCompare(a.date) : b.createdAt - a.createdAt
         )
       );
+      syncSinkRef.current?.onTransactionsBatchUpsert?.(created);
       return created;
     },
     []
@@ -668,28 +704,24 @@ export const VaultProvider: React.FC<{children: React.ReactNode}> = ({children})
       patch: {date: string; amount: number; categoryId: string; type: TransactionType; notes: string}
     ) => {
       const dek = requireDEK();
-      let updatedTx: Transaction | null = null;
-      setTransactions((prev) => {
-        const next = prev.map((tx) => {
-          if (tx.id !== id) return tx;
-          updatedTx = {
-            ...tx,
-            date: patch.date,
-            amount: Math.round(patch.amount * 100) / 100,
-            categoryId: patch.categoryId,
-            type: patch.type,
-            notes: patch.notes.trim(),
-            updatedAt: Date.now(),
-          };
-          return updatedTx;
-        });
-        return next.sort((a, b) =>
-          a.date !== b.date ? b.date.localeCompare(a.date) : b.createdAt - a.createdAt
-        );
-      });
-      if (updatedTx) {
-        await saveEncryptedTransaction(dek, updatedTx);
-      }
+      const existingTx = transactionsRef.current.find((t) => t.id === id);
+      if (!existingTx) return;
+      const updatedTx: Transaction = {
+        ...existingTx,
+        date: patch.date,
+        amount: Math.round(patch.amount * 100) / 100,
+        categoryId: patch.categoryId,
+        type: patch.type,
+        notes: patch.notes.trim(),
+        updatedAt: Date.now(),
+      };
+      setTransactions((prev) =>
+        prev
+          .map((tx) => (tx.id === id ? updatedTx : tx))
+          .sort((a, b) => (a.date !== b.date ? b.date.localeCompare(a.date) : b.createdAt - a.createdAt))
+      );
+      await saveEncryptedTransaction(dek, updatedTx);
+      syncSinkRef.current?.onTransactionUpsert?.(updatedTx);
     },
     []
   );
@@ -711,6 +743,8 @@ export const VaultProvider: React.FC<{children: React.ReactNode}> = ({children})
 
       setTransactions((prev) => prev.filter((tx) => tx.id !== id));
       setTrash((prev) => [trashItem, ...prev]);
+      syncSinkRef.current?.onTrashUpsert?.(trashItem);
+      syncSinkRef.current?.onTransactionDelete?.(id);
       return trashItem;
     },
     [transactions]
@@ -722,15 +756,21 @@ export const VaultProvider: React.FC<{children: React.ReactNode}> = ({children})
       const item = trash.find((t) => t.id === trashId);
       if (!item) return;
 
-      await saveEncryptedTransaction(dek, item.transaction);
+      const restoredTx: Transaction = {
+        ...item.transaction,
+        updatedAt: Date.now(),
+      };
+      await saveEncryptedTransaction(dek, restoredTx);
       await deleteTrashItem(trashId);
 
       setTrash((prev) => prev.filter((t) => t.id !== trashId));
       setTransactions((prev) =>
-        [item.transaction, ...prev].sort((a, b) =>
+        [restoredTx, ...prev].sort((a, b) =>
           a.date !== b.date ? b.date.localeCompare(a.date) : b.createdAt - a.createdAt
         )
       );
+      syncSinkRef.current?.onTransactionUpsert?.(restoredTx);
+      syncSinkRef.current?.onTrashDelete?.(trashId);
     },
     [trash]
   );
@@ -739,12 +779,17 @@ export const VaultProvider: React.FC<{children: React.ReactNode}> = ({children})
     requireDEK();
     await deleteTrashItem(trashId);
     setTrash((prev) => prev.filter((t) => t.id !== trashId));
+    syncSinkRef.current?.onTrashDelete?.(trashId);
   }, []);
 
   const emptyTrash = useCallback(async () => {
     requireDEK();
+    const ids = trashRef.current.map((t) => t.id);
     await clearAllTrash();
     setTrash([]);
+    for (const id of ids) {
+      syncSinkRef.current?.onTrashDelete?.(id);
+    }
   }, []);
 
   const addCategory = useCallback(
@@ -771,6 +816,7 @@ export const VaultProvider: React.FC<{children: React.ReactNode}> = ({children})
           return a.createdAt - b.createdAt;
         })
       );
+      syncSinkRef.current?.onCategoryUpsert?.(category);
       return category;
     },
     [categories]
@@ -793,6 +839,7 @@ export const VaultProvider: React.FC<{children: React.ReactNode}> = ({children})
       const updated = {...target, name: clean};
       await saveEncryptedCategory(dek, updated);
       setCategories((prev) => prev.map((c) => (c.id === id ? updated : c)));
+      syncSinkRef.current?.onCategoryUpsert?.(updated);
     },
     [categories]
   );
@@ -825,10 +872,12 @@ export const VaultProvider: React.FC<{children: React.ReactNode}> = ({children})
               : tx
           )
         );
+        syncSinkRef.current?.onTransactionsBatchUpsert?.(reassigned);
       }
 
       await deleteEncryptedCategory(id);
       setCategories((prev) => prev.filter((c) => c.id !== id));
+      syncSinkRef.current?.onCategoryDelete?.(id);
     },
     [categories, transactions]
   );
@@ -943,6 +992,7 @@ export const VaultProvider: React.FC<{children: React.ReactNode}> = ({children})
     const dek = requireDEK();
     const rec = await createManualSnapshotInDb(dek, buildCurrentPayload());
     setAutoBackups(await loadAutoBackups());
+    syncSinkRef.current?.onBackupUpsert?.(rec);
     return rec;
   }, [buildCurrentPayload]);
 
@@ -1092,15 +1142,18 @@ export const VaultProvider: React.FC<{children: React.ReactNode}> = ({children})
 
       if (toInsert.length > 0) {
         await saveBatchEncryptedTransactions(dek, toInsert);
+        syncSinkRef.current?.onTransactionsBatchUpsert?.(toInsert);
       }
 
       if (addedCategories > 0) {
-        setCategories(
-          currentCats.sort((a, b) => {
-            if (a.isFixed !== b.isFixed) return a.isFixed ? 1 : -1;
-            return a.createdAt - b.createdAt;
-          })
-        );
+        const sortedCats = currentCats.sort((a, b) => {
+          if (a.isFixed !== b.isFixed) return a.isFixed ? 1 : -1;
+          return a.createdAt - b.createdAt;
+        });
+        setCategories(sortedCats);
+        for (const cat of sortedCats) {
+          syncSinkRef.current?.onCategoryUpsert?.(cat);
+        }
       }
       if (toInsert.length > 0) {
         setTransactions((prev) =>
@@ -1125,12 +1178,186 @@ export const VaultProvider: React.FC<{children: React.ReactNode}> = ({children})
       const valid = await verifyCurrentPassword(password);
       if (!valid) throw new Error('Master Password verification failed. Transactions were not deleted.');
 
+      const txIds = transactionsRef.current.map((t) => t.id);
+      const trashIds = trashRef.current.map((t) => t.id);
       await clearAllEncryptedTransactions();
       await clearAllTrash();
       setTransactions([]);
       setTrash([]);
+      syncSinkRef.current?.onClearAllTransactions?.(txIds, trashIds);
     },
     [verifyCurrentPassword]
+  );
+
+  const registerSyncSink = useCallback((sink: VaultSyncSink | null) => {
+    syncSinkRef.current = sink;
+  }, []);
+
+  const applyRemoteCloudState = useCallback(
+    async (patch: {
+      transactions?: Transaction[];
+      categories?: Category[];
+      settings?: AppSettings | null;
+      trash?: TrashItem[];
+      replaceAll?: boolean;
+    }) => {
+      const dek = dekRef.current;
+      if (!dek) return;
+
+      // 1. Reconcile Trash first to avoid resurrecting deleted entries
+      let effectiveTrash = trashRef.current;
+      if (patch.trash) {
+        if (patch.replaceAll) {
+          await clearAllTrash();
+          for (const item of patch.trash) {
+            await saveTrashItem(dek, item);
+          }
+          effectiveTrash = patch.trash;
+        } else {
+          const trashMap = new Map(trashRef.current.map((t) => [t.id, t]));
+          const incomingIds = new Set(patch.trash.map((t) => t.id));
+          let trashChanged = false;
+
+          for (const remoteItem of patch.trash) {
+            const localItem = trashMap.get(remoteItem.id);
+            if (!localItem || remoteItem.deletedAt > localItem.deletedAt) {
+              trashMap.set(remoteItem.id, remoteItem);
+              await saveTrashItem(dek, remoteItem);
+              trashChanged = true;
+            }
+          }
+          // Prune items deleted permanently or restored remotely if transaction exists newer
+          for (const localId of Array.from(trashMap.keys())) {
+            if (!incomingIds.has(localId)) {
+              const restoredRemotely = patch.transactions?.some(
+                (t) => t.id === trashMap.get(localId)?.transaction.id
+              );
+              if (restoredRemotely) {
+                trashMap.delete(localId);
+                await deleteTrashItem(localId);
+                trashChanged = true;
+              }
+            }
+          }
+          if (trashChanged) {
+            effectiveTrash = Array.from(trashMap.values()).sort(
+              (a, b) => b.deletedAt - a.deletedAt
+            );
+          }
+        }
+        setTrash(effectiveTrash);
+      }
+
+      const trashedTxDeletedAt = new Map<string, number>();
+      for (const item of effectiveTrash) {
+        const prev = trashedTxDeletedAt.get(item.transaction.id) || 0;
+        if (item.deletedAt > prev) trashedTxDeletedAt.set(item.transaction.id, item.deletedAt);
+      }
+
+      // 2. Reconcile Categories
+      if (patch.categories && patch.categories.length > 0) {
+        if (patch.replaceAll) {
+          for (const c of patch.categories) {
+            await saveEncryptedCategory(dek, c);
+          }
+          setCategories(patch.categories);
+        } else {
+          const catMap = new Map(categoriesRef.current.map((c) => [c.id, c]));
+          let catChanged = false;
+          for (const remoteCat of patch.categories) {
+            const existingCat = catMap.get(remoteCat.id);
+            if (!existingCat || existingCat.name !== remoteCat.name) {
+              catMap.set(remoteCat.id, remoteCat);
+              await saveEncryptedCategory(dek, remoteCat);
+              catChanged = true;
+            }
+          }
+          if (catChanged) {
+            setCategories(
+              Array.from(catMap.values()).sort((a, b) => {
+                if (a.isFixed !== b.isFixed) return a.isFixed ? 1 : -1;
+                return a.createdAt - b.createdAt;
+              })
+            );
+          }
+        }
+      }
+
+      // 3. Reconcile Transactions (newer updatedAt wins; respect trash deletions)
+      if (patch.transactions) {
+        if (patch.replaceAll) {
+          await clearAllEncryptedTransactions();
+          if (patch.transactions.length > 0) {
+            await saveBatchEncryptedTransactions(dek, patch.transactions);
+          }
+          setTransactions(patch.transactions);
+        } else {
+          const txMap = new Map(transactionsRef.current.map((t) => [t.id, t]));
+          const toSave: Transaction[] = [];
+          const toDeleteIds: string[] = [];
+          let txChanged = false;
+
+          for (const remoteTx of patch.transactions) {
+            const deletedAt = trashedTxDeletedAt.get(remoteTx.id);
+            if (deletedAt && deletedAt >= (remoteTx.updatedAt || remoteTx.createdAt)) {
+              if (txMap.has(remoteTx.id)) {
+                txMap.delete(remoteTx.id);
+                toDeleteIds.push(remoteTx.id);
+                txChanged = true;
+              }
+              continue;
+            }
+            const localTx = txMap.get(remoteTx.id);
+            if (!localTx || (remoteTx.updatedAt || 0) > (localTx.updatedAt || 0)) {
+              txMap.set(remoteTx.id, remoteTx);
+              toSave.push(remoteTx);
+              txChanged = true;
+            }
+          }
+
+          // Remove locally any transactions that were trashed remotely
+          for (const [localId, localTx] of Array.from(txMap.entries())) {
+            const deletedAt = trashedTxDeletedAt.get(localId);
+            if (deletedAt && deletedAt >= (localTx.updatedAt || localTx.createdAt)) {
+              txMap.delete(localId);
+              toDeleteIds.push(localId);
+              txChanged = true;
+            }
+          }
+
+          if (toSave.length > 0) {
+            await saveBatchEncryptedTransactions(dek, toSave);
+          }
+          for (const id of toDeleteIds) {
+            await deleteEncryptedTransaction(id);
+          }
+          if (txChanged) {
+            setTransactions(
+              Array.from(txMap.values()).sort((a, b) =>
+                a.date !== b.date ? b.date.localeCompare(a.date) : b.createdAt - a.createdAt
+              )
+            );
+          }
+        }
+      }
+
+      // 4. Reconcile Settings (newer updatedAt wins)
+      if (patch.settings) {
+        const localTs = settingsRef.current.updatedAt || 0;
+        const remoteTs = patch.settings.updatedAt || 0;
+        if (patch.replaceAll || remoteTs > localTs) {
+          const mergedSettings: AppSettings = {
+            ...DEFAULT_SETTINGS,
+            ...patch.settings,
+            customTheme: normalizeCustomTheme(patch.settings.customTheme),
+            fontZoom: normalizeFontZoom(patch.settings.fontZoom),
+          };
+          await saveEncryptedSettings(dek, mergedSettings);
+          setSettings(mergedSettings);
+        }
+      }
+    },
+    []
   );
 
   const secureResetAllData = useCallback(async (password: string) => {
@@ -1225,6 +1452,8 @@ export const VaultProvider: React.FC<{children: React.ReactNode}> = ({children})
     mergeFromBackupFile,
     deleteAllTransactions,
     secureResetAllData,
+    registerSyncSink,
+    applyRemoteCloudState,
   };
 
   return <VaultContext.Provider value={value}>{children}</VaultContext.Provider>;
