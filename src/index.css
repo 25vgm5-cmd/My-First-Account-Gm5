@@ -209,39 +209,19 @@ html.theme-dark {
   padding-top: var(--safe-top);
 }
 
-.app-sticky-header {
-  position: sticky;
-  top: var(--mobile-header-offset);
-  z-index: 20;
-  background-color: var(--bg-canvas);
-}
-
-.app-mobile-sticky-header {
-  position: sticky;
-  top: var(--mobile-header-offset);
-  z-index: 20;
-  background-color: var(--bg-canvas);
-}
-
+.app-sticky-header,
+.app-mobile-sticky-header,
 .app-sticky-panel {
+  position: static;
   background-color: var(--bg-canvas);
-}
-
-@media (min-width: 768px) {
-  .app-mobile-sticky-header {
-    position: static;
-  }
-  .app-sticky-panel {
-    position: sticky;
-    top: var(--mobile-header-offset);
-    z-index: 20;
-  }
 }
 
 @media (min-width: 1024px) {
   .app-sticky-header,
   .app-sticky-panel {
+    position: sticky;
     top: 0;
+    z-index: 20;
   }
 }
 
