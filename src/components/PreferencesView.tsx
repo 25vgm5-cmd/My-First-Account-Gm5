@@ -1,4 +1,3 @@
-import {Capacitor} from '@capacitor/core';
 import React, {useEffect, useState} from 'react';
 import {
   Check,
@@ -15,6 +14,7 @@ import {
 } from 'lucide-react';
 import {useVault} from '../context/VaultContext';
 import {t} from '../i18n/translations';
+import {useAppUpdate} from '../pwa/pwaUpdateManager';
 import {
   APP_NAME,
   APP_VERSION,
@@ -72,7 +72,15 @@ export const PreferencesView: React.FC = () => {
     typeof window !== 'undefined' && window.innerWidth >= 1024 ? 'desktop' : 'mobile'
   );
   const [updateCheckStatus, setUpdateCheckStatus] = useState('');
-  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const {
+    updateAvailable,
+    checkingUpdate,
+    applyingUpdate,
+    hasUnsavedWork,
+    checkForUpdates,
+    applySafeUpdate,
+    reopenBanner,
+  } = useAppUpdate();
 
   const currentZoom = normalizeFontZoom(settings.fontZoom);
   const activeProfile = currentZoom[zoomDevice];
@@ -197,39 +205,19 @@ export const PreferencesView: React.FC = () => {
   };
 
   const handleCheckForUpdate = async () => {
-    setCheckingUpdate(true);
     setUpdateCheckStatus('');
-    try {
-      if (Capacitor.isNativePlatform()) {
-        setUpdateCheckStatus(`Running v${APP_VERSION} (Android APK). Install a newer APK build to update.`);
-        return;
-      }
-      if (window.location.protocol === 'file:') {
-        setUpdateCheckStatus(`Running v${APP_VERSION} (Standalone Single HTML).`);
-        return;
-      }
-      if (!('serviceWorker' in navigator)) {
-        setUpdateCheckStatus(`Running v${APP_VERSION}.`);
-        return;
-      }
-      const reg = await navigator.serviceWorker.getRegistration();
-      if (!reg) {
-        setUpdateCheckStatus(`Running v${APP_VERSION}.`);
-        return;
-      }
-      await reg.update();
-      const nextWorker = reg.waiting || reg.installing;
-      if (nextWorker) {
-        setUpdateCheckStatus('New update detected — refreshing app...');
-        nextWorker.postMessage({type: 'SKIP_WAITING'});
-        window.setTimeout(() => window.location.reload(), 600);
-      } else {
-        setUpdateCheckStatus(`Up to date (v${APP_VERSION}) on this URL.`);
-      }
-    } catch {
+    const result = await checkForUpdates();
+    if (result === 'native') {
+      setUpdateCheckStatus(`Running v${APP_VERSION} (Android APK). Install a newer APK build to update.`);
+    } else if (result === 'single-html') {
+      setUpdateCheckStatus(`Running v${APP_VERSION} (Standalone Single HTML).`);
+    } else if (result === 'offline') {
       setUpdateCheckStatus('Offline or unable to reach update server right now.');
-    } finally {
-      setCheckingUpdate(false);
+    } else if (result === 'update-ready') {
+      reopenBanner();
+      setUpdateCheckStatus('New update downloaded & ready — use "Safe Update" in the header or below.');
+    } else {
+      setUpdateCheckStatus(`Up to date (v${APP_VERSION}) on this URL.`);
     }
   };
 
@@ -816,15 +804,34 @@ export const PreferencesView: React.FC = () => {
       <div className="rounded-xl border app-surface p-5 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-base font-semibold">Application Information</h2>
-          <button
-            type="button"
-            disabled={checkingUpdate}
-            onClick={() => void handleCheckForUpdate()}
-            className="inline-flex items-center gap-1.5 rounded-lg border app-border px-3 py-1.5 text-xs font-medium app-text-secondary hover:border-emerald-500/50 min-h-[34px] disabled:opacity-60"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${checkingUpdate ? 'animate-spin' : ''}`} />
-            <span>{checkingUpdate ? 'Checking...' : 'Check for Update'}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {updateAvailable && (
+              <button
+                type="button"
+                disabled={applyingUpdate || hasUnsavedWork}
+                onClick={() => void applySafeUpdate()}
+                title={
+                  hasUnsavedWork
+                    ? 'Save open transaction entry before updating'
+                    : 'Apply downloaded update safely'
+                }
+                className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-white min-h-[34px] disabled:opacity-60"
+                style={{backgroundColor: 'var(--accent-primary)'}}
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${applyingUpdate ? 'animate-spin' : ''}`} />
+                <span>{applyingUpdate ? 'Updating...' : 'Safe Update Now'}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={checkingUpdate}
+              onClick={() => void handleCheckForUpdate()}
+              className="inline-flex items-center gap-1.5 rounded-lg border app-border px-3 py-1.5 text-xs font-medium app-text-secondary hover:border-emerald-500/50 min-h-[34px] disabled:opacity-60"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${checkingUpdate ? 'animate-spin' : ''}`} />
+              <span>{checkingUpdate ? 'Checking...' : 'Check for Update'}</span>
+            </button>
+          </div>
         </div>
         <div className="text-xs sm:text-sm app-text-muted space-y-1 leading-relaxed">
           <div className="inline-flex flex-col w-fit max-w-full">

@@ -33,6 +33,13 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      window.__mfaDeferredInstallPrompt = null;
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        window.__mfaDeferredInstallPrompt = e;
+      });
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

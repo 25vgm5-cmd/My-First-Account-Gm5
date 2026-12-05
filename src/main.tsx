@@ -1,9 +1,9 @@
 import {Capacitor} from '@capacitor/core';
 import {StatusBar, Style} from '@capacitor/status-bar';
 import {createRoot} from 'react-dom/client';
-import {registerSW} from 'virtual:pwa-register';
 import App from './App.tsx';
 import './index.css';
+import {initPWAUpdateManager} from './pwa/pwaUpdateManager';
 
 if (Capacitor.isNativePlatform()) {
   // Configure Android native status bar so it never collides with app chrome
@@ -16,19 +16,8 @@ if (Capacitor.isNativePlatform()) {
       // Safe no-op on Android 15+ where SystemBars insetsHandling='css' applies automatically
     }
   })();
-} else if (typeof window !== 'undefined' && window.location.protocol !== 'file:') {
-  // Register Service Worker for offline PWA execution & foreground update checks on HTTP(S) browsers
-  registerSW({
-    immediate: true,
-    onRegisteredSW(_swUrl, registration) {
-      if (!registration || typeof document === 'undefined') return;
-      document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') {
-          void registration.update().catch(() => {});
-        }
-      });
-    },
-  });
+} else {
+  initPWAUpdateManager();
 }
 
 createRoot(document.getElementById('root')!).render(<App />);

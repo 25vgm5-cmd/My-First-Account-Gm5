@@ -34,7 +34,11 @@ import {MonthlyReportsView} from './components/MonthlyReportsView';
 import {OnboardingWizard} from './components/OnboardingWizard';
 import {PdfImportView} from './components/PdfImportView';
 import {PreferencesView} from './components/PreferencesView';
-import {OfflineIndicator, PWAInstallButton} from './components/PWAComponents';
+import {
+  OfflineIndicator,
+  PWAInstallButton,
+  SafeUpdateHeaderBanner,
+} from './components/PWAComponents';
 import {SecurityView} from './components/SecurityView';
 import {TransactionModal} from './components/TransactionModal';
 import {TransactionsView} from './components/TransactionsView';
@@ -76,6 +80,7 @@ const AppShell: React.FC = () => {
   if (status === 'needs_setup') {
     return (
       <>
+        <SafeUpdateHeaderBanner />
         <OnboardingWizard />
         <CloudAuthModal />
         <CloudMigrationModal />
@@ -87,6 +92,7 @@ const AppShell: React.FC = () => {
   if (status === 'locked') {
     return (
       <>
+        <SafeUpdateHeaderBanner />
         <LockScreen />
         <CloudAuthModal />
         <CloudMigrationModal />
@@ -277,10 +283,14 @@ const AppShell: React.FC = () => {
             </button>
           </div>
         </div>
+        <SafeUpdateHeaderBanner />
       </header>
 
       {/* Main Content Area */}
       <main className="flex-1 min-w-0 pb-nav-safe lg:pb-10">
+        <div className="hidden lg:block sticky top-0 z-20">
+          <SafeUpdateHeaderBanner />
+        </div>
         <div
           key={activeTab}
           className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 animate-mfa-page"

@@ -2,6 +2,8 @@ import React, {useEffect, useMemo, useState} from 'react';
 import {
   ArrowDownRight,
   ArrowUpRight,
+  ChevronLeft,
+  ChevronRight,
   Download,
   ListOrdered,
   Lock,
@@ -38,6 +40,21 @@ function addDaysISO(iso: string, delta: number): string {
   return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
 }
 
+function addMonthsKey(monthKey: string, delta: number): string {
+  const [y, m] = monthKey.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1 + delta, 1));
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+function formatMonthKeyLabel(monthKey: string, shortMonth = false): string {
+  const [y, m] = monthKey.split('-').map(Number);
+  const dt = new Date(y, (m || 1) - 1, 1);
+  return dt.toLocaleDateString(undefined, {
+    month: shortMonth ? 'short' : 'long',
+    year: 'numeric',
+  });
+}
+
 export const DashboardView: React.FC<DashboardViewProps> = ({
   onAddTransaction,
   onEditTransaction,
@@ -57,6 +74,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   } = useVault();
 
   const [now, setNow] = useState(() => new Date());
+  const currentCalendarMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const [selectedMonthKey, setSelectedMonthKey] = useState<string>(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  });
   const [recentMode, setRecentMode] = useState<'last7days' | 'latest7'>('last7days');
   const [undoToast, setUndoToast] = useState<{trashId: string; label: string} | null>(null);
   const [pendingDeleteTx, setPendingDeleteTx] = useState<Transaction | null>(null);
@@ -117,6 +139,43 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const currentMonthLabel = useMemo(() => {
     return now.toLocaleDateString(undefined, {month: 'long', year: 'numeric'});
   }, [now]);
+
+  const isViewingCurrentMonth = selectedMonthKey === currentCalendarMonthKey;
+
+  const availableMonthKeys = useMemo(() => {
+    const keys = new Set<string>([currentCalendarMonthKey, selectedMonthKey]);
+    for (const tx of transactions) {
+      if (tx.date && tx.date.length >= 7) {
+        keys.add(tx.date.slice(0, 7));
+      }
+    }
+    return Array.from(keys).sort((a, b) => b.localeCompare(a));
+  }, [transactions, currentCalendarMonthKey, selectedMonthKey]);
+
+  const selectedMonthStats = useMemo(() => {
+    let incCents = 0;
+    let expCents = 0;
+    for (const tx of transactions) {
+      if (!tx.date.startsWith(selectedMonthKey)) continue;
+      const amtCents = Math.round(tx.amount * 100);
+      if (tx.type === 'income') incCents += amtCents;
+      else expCents += amtCents;
+    }
+    return {
+      income: incCents / 100,
+      expenses: expCents / 100,
+      net: (incCents - expCents) / 100,
+    };
+  }, [transactions, selectedMonthKey]);
+
+  const selectedMonthLabel = useMemo(
+    () => formatMonthKeyLabel(selectedMonthKey, false),
+    [selectedMonthKey]
+  );
+  const selectedMonthShortLabel = useMemo(
+    () => formatMonthKeyLabel(selectedMonthKey, true),
+    [selectedMonthKey]
+  );
 
   const performDelete = async (tx: Transaction) => {
     const trashed = await deleteTransaction(tx.id);
@@ -213,16 +272,75 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
       </div>
 
+      {/* Month Switcher Toolbar: [This Month] [<] [Month YYYY v] [>] */}
+      <div className="no-print flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setSelectedMonthKey(currentCalendarMonthKey)}
+            title="Jump to current calendar month"
+            className={`rounded-lg border px-3 py-2 text-xs font-medium transition-colors min-h-[38px] whitespace-nowrap shrink-0 ${
+              isViewingCurrentMonth
+                ? 'app-border app-surface-elevated app-text-primary'
+                : 'border-emerald-500/60 bg-emerald-500/12 text-emerald-400 hover:bg-emerald-500/20'
+            }`}
+          >
+            This Month
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSelectedMonthKey((prev) => addMonthsKey(prev, -1))}
+            aria-label="Previous month"
+            title="Previous month"
+            className="rounded-lg border app-border app-surface-elevated w-[38px] h-[38px] inline-flex items-center justify-center app-text-secondary hover:opacity-85 transition-opacity shrink-0"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+
+          <select
+            value={selectedMonthKey}
+            onChange={(e) => setSelectedMonthKey(e.target.value)}
+            aria-label="Select month"
+            className="rounded-lg border app-input px-3 py-2 text-xs sm:text-sm font-medium min-h-[38px]"
+          >
+            {availableMonthKeys.map((mk) => (
+              <option key={mk} value={mk}>
+                {formatMonthKeyLabel(mk, false)}
+              </option>
+            ))}
+          </select>
+
+          <button
+            type="button"
+            onClick={() => setSelectedMonthKey((prev) => addMonthsKey(prev, 1))}
+            aria-label="Next month"
+            title="Next month"
+            className="rounded-lg border app-border app-surface-elevated w-[38px] h-[38px] inline-flex items-center justify-center app-text-secondary hover:opacity-85 transition-opacity shrink-0"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+
+        {!isViewingCurrentMonth && (
+          <span className="text-[11px] font-mono-tabular app-text-muted">
+            Viewing {selectedMonthLabel}
+          </span>
+        )}
+      </div>
+
       {/* 3 Core Summary Boxes */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {/* 1. Income */}
         <div
           className="rounded-xl border app-surface p-5 transition-colors duration-150 hover:border-[var(--border-strong)]"
-          title="Total Income recorded in the current month and overall all-time total"
+          title="Total Income recorded in the selected month and overall all-time total"
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium app-text-muted">
-              {t(settings.language, 'currentMonthIncome')}
+              {isViewingCurrentMonth
+                ? t(settings.language, 'currentMonthIncome')
+                : `${selectedMonthLabel} Income`}
             </span>
             <ArrowUpRight className="w-4 h-4 text-emerald-500" />
           </div>
@@ -230,7 +348,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             className="mt-3 app-zoom-amount font-bold font-mono-tabular tracking-tight"
             style={{color: 'var(--income-text)'}}
           >
-            {formatMoney(summary.currentMonthIncome, settings.currency, settings.numberFormat)}
+            {formatMoney(selectedMonthStats.income, settings.currency, settings.numberFormat)}
           </div>
           <div className="mt-2 text-xs app-text-muted font-mono-tabular">
             All-time: {formatMoney(summary.totalIncome, settings.currency, settings.numberFormat)}
@@ -240,11 +358,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         {/* 2. Expenses */}
         <div
           className="rounded-xl border app-surface p-5 transition-colors duration-150 hover:border-[var(--border-strong)]"
-          title="Total Expenses recorded in the current month and overall all-time total"
+          title="Total Expenses recorded in the selected month and overall all-time total"
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium app-text-muted">
-              {t(settings.language, 'currentMonthExpenses')}
+              {isViewingCurrentMonth
+                ? t(settings.language, 'currentMonthExpenses')
+                : `${selectedMonthLabel} Expenses`}
             </span>
             <ArrowDownRight className="w-4 h-4 text-rose-500" />
           </div>
@@ -252,7 +372,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             className="mt-3 app-zoom-amount font-bold font-mono-tabular tracking-tight"
             style={{color: 'var(--expense-text)'}}
           >
-            {formatMoney(summary.currentMonthExpenses, settings.currency, settings.numberFormat)}
+            {formatMoney(selectedMonthStats.expenses, settings.currency, settings.numberFormat)}
           </div>
           <div className="mt-2 text-xs app-text-muted font-mono-tabular">
             All-time: {formatMoney(summary.totalExpenses, settings.currency, settings.numberFormat)}
@@ -275,8 +395,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
           <div className="mt-2 text-xs app-text-muted font-mono-tabular">
             Opening:{' '}
-            {formatMoney(settings.openingBalance, settings.currency, settings.numberFormat)} · Month Net:{' '}
-            {formatMoney(summary.currentMonthNet, settings.currency, settings.numberFormat, {
+            {formatMoney(settings.openingBalance, settings.currency, settings.numberFormat)} ·{' '}
+            {isViewingCurrentMonth ? 'Month Net' : `${selectedMonthShortLabel} Net`}:{' '}
+            {formatMoney(selectedMonthStats.net, settings.currency, settings.numberFormat, {
               showSign: true,
             })}
           </div>

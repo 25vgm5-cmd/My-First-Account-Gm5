@@ -6,7 +6,13 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{outcome: 'accepted' | 'dismissed'; platform: string}>;
 }
 
-// Capture install events globally at module load so events fired during LockScreen/loading are never missed
+declare global {
+  interface Window {
+    __mfaDeferredInstallPrompt?: BeforeInstallPromptEvent | null;
+  }
+}
+
+// Capture install events globally & also hydrate from index.html early capture
 let globalDeferredPrompt: BeforeInstallPromptEvent | null = null;
 let globalIsInstalled = false;
 const listeners = new Set<() => void>();
@@ -16,6 +22,10 @@ function notifyListeners() {
 }
 
 if (typeof window !== 'undefined') {
+  if (window.__mfaDeferredInstallPrompt) {
+    globalDeferredPrompt = window.__mfaDeferredInstallPrompt;
+  }
+
   globalIsInstalled =
     Capacitor.isNativePlatform() ||
     window.location.protocol === 'file:' ||
@@ -24,20 +34,25 @@ if (typeof window !== 'undefined') {
 
   window.addEventListener('beforeinstallprompt', (e: Event) => {
     e.preventDefault();
-    globalDeferredPrompt = e as BeforeInstallPromptEvent;
+    const promptEvt = e as BeforeInstallPromptEvent;
+    window.__mfaDeferredInstallPrompt = promptEvt;
+    globalDeferredPrompt = promptEvt;
     notifyListeners();
   });
 
   window.addEventListener('appinstalled', () => {
     globalIsInstalled = true;
     globalDeferredPrompt = null;
+    window.__mfaDeferredInstallPrompt = null;
     notifyListeners();
   });
 }
 
+export type InstallPromptResult = 'accepted' | 'dismissed' | 'unavailable';
+
 export function usePWAInstall() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(
-    globalDeferredPrompt
+    globalDeferredPrompt || (typeof window !== 'undefined' ? window.__mfaDeferredInstallPrompt || null : null)
   );
   const [isInstalled, setIsInstalled] = useState(globalIsInstalled);
   const [isIOS, setIsIOS] = useState(false);
@@ -46,6 +61,9 @@ export function usePWAInstall() {
 
   useEffect(() => {
     const sync = () => {
+      if (!globalDeferredPrompt && window.__mfaDeferredInstallPrompt) {
+        globalDeferredPrompt = window.__mfaDeferredInstallPrompt;
+      }
       setDeferredPrompt(globalDeferredPrompt);
       setIsInstalled(globalIsInstalled);
     };
@@ -72,6 +90,7 @@ export function usePWAInstall() {
       if (e.matches) {
         globalIsInstalled = true;
         globalDeferredPrompt = null;
+        window.__mfaDeferredInstallPrompt = null;
         notifyListeners();
       }
     };
@@ -83,17 +102,27 @@ export function usePWAInstall() {
     };
   }, []);
 
-  const install = async () => {
-    if (!globalDeferredPrompt) return false;
-    await globalDeferredPrompt.prompt();
-    const {outcome} = await globalDeferredPrompt.userChoice;
-    if (outcome === 'accepted') {
-      globalIsInstalled = true;
-      globalDeferredPrompt = null;
-      notifyListeners();
-      return true;
+  const install = async (): Promise<InstallPromptResult> => {
+    const promptEvent = globalDeferredPrompt || window.__mfaDeferredInstallPrompt || null;
+    if (!promptEvent) return 'unavailable';
+
+    // BeforeInstallPromptEvent is strictly single-use; clear immediately so re-clicks never throw
+    globalDeferredPrompt = null;
+    window.__mfaDeferredInstallPrompt = null;
+    notifyListeners();
+
+    try {
+      await promptEvent.prompt();
+      const {outcome} = await promptEvent.userChoice;
+      if (outcome === 'accepted') {
+        globalIsInstalled = true;
+        notifyListeners();
+        return 'accepted';
+      }
+      return 'dismissed';
+    } catch {
+      return 'unavailable';
     }
-    return false;
   };
 
   return {

@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import {useVault} from '../context/VaultContext';
 import {t} from '../i18n/translations';
+import {useRegisterUnsavedWork} from '../pwa/pwaUpdateManager';
 import type {ActiveTab, Transaction, TransactionType} from '../types/finance';
 import {
   CURRENCY_META,
@@ -100,6 +101,16 @@ export const AddTransactionView: React.FC<AddTransactionViewProps> = ({
   const [duplicateMatch, setDuplicateMatch] = useState<Transaction | null>(null);
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState('');
+
+  const hasUnsavedDraft = Boolean(
+    saving ||
+      editingTxId ||
+      amount.trim() ||
+      notes.trim() ||
+      guidedDescription.trim() ||
+      guidedNotes.trim()
+  );
+  useRegisterUnsavedWork('add-transaction-page', hasUnsavedDraft);
 
   const categoryId = type === 'income' ? incomeCategoryId : expenseCategoryId;
   const setActiveCategoryId = (nextId: string) => {

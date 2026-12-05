@@ -2,6 +2,7 @@ import React, {useEffect, useMemo, useState} from 'react';
 import {AlertTriangle, X} from 'lucide-react';
 import {useVault} from '../context/VaultContext';
 import {t} from '../i18n/translations';
+import {useRegisterUnsavedWork} from '../pwa/pwaUpdateManager';
 import type {Transaction, TransactionType} from '../types/finance';
 import {
   CURRENCY_META,
@@ -46,6 +47,8 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   const [duplicateMatch, setDuplicateMatch] = useState<Transaction | null>(null);
   const [confirmPassword, setConfirmPassword] = useState('');
   const [saving, setSaving] = useState(false);
+
+  useRegisterUnsavedWork('transaction-modal', Boolean(isOpen && (saving || amount.trim() || notes.trim())));
 
   const categoryId = type === 'income' ? incomeCategoryId : expenseCategoryId;
   const setActiveCategoryId = (nextId: string) => {
