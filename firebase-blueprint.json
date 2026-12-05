@@ -193,6 +193,9 @@
         "fontZoom": {
           "type": "object"
         },
+        "addEntryMode": {
+          "type": "object"
+        },
         "ignoredDuplicateIds": {
           "type": "array"
         },

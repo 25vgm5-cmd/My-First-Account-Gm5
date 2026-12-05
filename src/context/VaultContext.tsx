@@ -43,8 +43,10 @@ import {
 } from '../db/indexedDb';
 import {
   APP_VERSION,
+  DEFAULT_ADD_ENTRY_MODE,
   DEFAULT_CUSTOM_THEME,
   DEFAULT_FONT_ZOOM,
+  normalizeAddEntryMode,
   normalizeCustomTheme,
   normalizeFontZoom,
 } from '../types/finance';
@@ -192,6 +194,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   autoMonthlyBackupEnabled: true,
   schemaVersion: CURRENT_DATA_SCHEMA_VERSION,
   fontZoom: DEFAULT_FONT_ZOOM,
+  addEntryMode: DEFAULT_ADD_ENTRY_MODE,
 };
 
 function createDefaultCategories(): Category[] {
@@ -1351,6 +1354,7 @@ export const VaultProvider: React.FC<{children: React.ReactNode}> = ({children})
             ...patch.settings,
             customTheme: normalizeCustomTheme(patch.settings.customTheme),
             fontZoom: normalizeFontZoom(patch.settings.fontZoom),
+            addEntryMode: normalizeAddEntryMode(patch.settings.addEntryMode),
           };
           await saveEncryptedSettings(dek, mergedSettings);
           setSettings(mergedSettings);

@@ -22,8 +22,10 @@ import type {
   TrashItem,
 } from '../types/finance';
 import {
+  DEFAULT_ADD_ENTRY_MODE,
   DEFAULT_CUSTOM_THEME,
   DEFAULT_FONT_ZOOM,
+  normalizeAddEntryMode,
   normalizeCustomTheme,
   normalizeFontZoom,
 } from '../types/finance';
@@ -139,6 +141,7 @@ export function toFirestoreSettings(uid: string, settings: AppSettings) {
     autoMonthlyBackupEnabled: Boolean(settings.autoMonthlyBackupEnabled),
     schemaVersion: Math.max(1, schemaVer),
     fontZoom: normalizeFontZoom(settings.fontZoom || DEFAULT_FONT_ZOOM),
+    addEntryMode: normalizeAddEntryMode(settings.addEntryMode || DEFAULT_ADD_ENTRY_MODE),
     ignoredDuplicateIds: ignoredList,
     updatedAt: safeTimestamp(settings.updatedAt, Date.now()),
   };
@@ -747,6 +750,7 @@ export function subscribeToCloudVault(uid: string, callbacks: CloudListenersCall
         autoMonthlyBackupEnabled: raw.autoMonthlyBackupEnabled,
         schemaVersion: raw.schemaVersion,
         fontZoom: raw.fontZoom,
+        addEntryMode: raw.addEntryMode ? normalizeAddEntryMode(raw.addEntryMode) : undefined,
         ignoredDuplicateIds: raw.ignoredDuplicateIds,
         updatedAt: raw.updatedAt,
       };

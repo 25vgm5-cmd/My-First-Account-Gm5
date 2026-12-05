@@ -121,6 +121,7 @@ service cloud.firestore {
           'autoMonthlyBackupEnabled',
           'schemaVersion',
           'fontZoom',
+          'addEntryMode',
           'ignoredDuplicateIds',
           'updatedAt'
         ])
@@ -141,6 +142,13 @@ service cloud.firestore {
         && data.autoMonthlyBackupEnabled is bool
         && data.schemaVersion is number && data.schemaVersion >= 1
         && (!('fontZoom' in data) || data.fontZoom is map)
+        && (!('addEntryMode' in data) || (
+          data.addEntryMode is map
+          && data.addEntryMode.keys().hasAll(['mobile', 'desktop'])
+          && data.addEntryMode.keys().hasOnly(['mobile', 'desktop'])
+          && (data.addEntryMode.mobile == 'quick' || data.addEntryMode.mobile == 'guided')
+          && (data.addEntryMode.desktop == 'quick' || data.addEntryMode.desktop == 'guided')
+        ))
         && (!('ignoredDuplicateIds' in data) || (
           data.ignoredDuplicateIds is list
           && data.ignoredDuplicateIds.size() <= 500
@@ -259,6 +267,7 @@ service cloud.firestore {
             'autoMonthlyBackupEnabled',
             'schemaVersion',
             'fontZoom',
+            'addEntryMode',
             'ignoredDuplicateIds',
             'updatedAt'
           ]);

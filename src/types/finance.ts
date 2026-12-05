@@ -1,5 +1,5 @@
 export const APP_NAME = 'MyFirst Account';
-export const APP_VERSION = '1.44';
+export const APP_VERSION = '1.45';
 
 export type Language = 'en' | 'ta' | 'tanglish';
 
@@ -145,6 +145,27 @@ export function normalizeFontZoom(raw?: Partial<FontZoomSettings> | null): FontZ
   };
 }
 
+export type AddEntryMode = 'quick' | 'guided';
+
+export interface AddEntryModeSettings {
+  mobile: AddEntryMode;
+  desktop: AddEntryMode;
+}
+
+export const DEFAULT_ADD_ENTRY_MODE: AddEntryModeSettings = {
+  mobile: 'guided',
+  desktop: 'quick',
+};
+
+export function normalizeAddEntryMode(
+  raw?: Partial<AddEntryModeSettings> | null
+): AddEntryModeSettings {
+  return {
+    mobile: raw?.mobile === 'quick' ? 'quick' : 'guided',
+    desktop: raw?.desktop === 'guided' ? 'guided' : 'quick',
+  };
+}
+
 export interface Transaction {
   id: string; // Unique Transaction ID e.g. TXN-20261122-A4F91C
   date: string; // ISO date YYYY-MM-DD
@@ -185,6 +206,7 @@ export interface AppSettings {
   autoMonthlyBackupEnabled: boolean;
   schemaVersion: number;
   fontZoom?: FontZoomSettings;
+  addEntryMode?: AddEntryModeSettings;
   ignoredDuplicateIds?: string[];
   updatedAt?: number;
 }

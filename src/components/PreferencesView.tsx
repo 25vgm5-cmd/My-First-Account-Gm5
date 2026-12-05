@@ -24,10 +24,12 @@ import {
   FONT_ZOOM_MAX,
   FONT_ZOOM_MIN,
   FONT_ZOOM_STEP,
+  normalizeAddEntryMode,
   normalizeCustomTheme,
   normalizeFontZoom,
 } from '../types/finance';
 import type {
+  AddEntryModeSettings,
   CurrencyCode,
   CustomThemeColors,
   DateFormat,
@@ -68,6 +70,10 @@ export const PreferencesView: React.FC = () => {
   const [showOpeningBalance, setShowOpeningBalance] = useState(false);
   const [showCustomColors, setShowCustomColors] = useState(false);
   const [showTextZoom, setShowTextZoom] = useState(false);
+  const [showAddEntryModes, setShowAddEntryModes] = useState(true);
+  const [addEntryMode, setAddEntryMode] = useState<AddEntryModeSettings>(() =>
+    normalizeAddEntryMode(settings.addEntryMode)
+  );
   const [zoomDevice, setZoomDevice] = useState<'mobile' | 'desktop'>(() =>
     typeof window !== 'undefined' && window.innerWidth >= 1024 ? 'desktop' : 'mobile'
   );
@@ -140,6 +146,10 @@ export const PreferencesView: React.FC = () => {
     setOpeningBalanceDate(settings.openingBalanceDate);
   }, [settings.openingBalanceDate]);
 
+  useEffect(() => {
+    setAddEntryMode(normalizeAddEntryMode(settings.addEntryMode));
+  }, [settings.addEntryMode]);
+
   const activeCustomTheme = normalizeCustomTheme(settings.customTheme);
 
   const handleUpdateCustomColor = (key: keyof CustomThemeColors, color: string) => {
@@ -150,6 +160,7 @@ export const PreferencesView: React.FC = () => {
   };
 
   const savedTimeFormat: TimeFormat = settings.timeFormat === '24h' ? '24h' : '12h';
+  const savedAddEntryMode = normalizeAddEntryMode(settings.addEntryMode);
   const parsedMagnitude = parseFloat(openingBalance || '0');
   const signedOpeningBalance =
     !Number.isFinite(parsedMagnitude) || parsedMagnitude === 0
@@ -164,7 +175,9 @@ export const PreferencesView: React.FC = () => {
     timeFormat !== savedTimeFormat ||
     numberFormat !== settings.numberFormat ||
     signedOpeningBalance !== settings.openingBalance ||
-    openingBalanceDate !== settings.openingBalanceDate;
+    openingBalanceDate !== settings.openingBalanceDate ||
+    addEntryMode.mobile !== savedAddEntryMode.mobile ||
+    addEntryMode.desktop !== savedAddEntryMode.desktop;
 
   const handleSavePreferences = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -193,6 +206,7 @@ export const PreferencesView: React.FC = () => {
         numberFormat,
         openingBalance: val,
         openingBalanceDate,
+        addEntryMode,
       });
       setShowCustomColors(false);
       setSavedMsg('Preferences saved successfully.');
@@ -768,6 +782,105 @@ export const PreferencesView: React.FC = () => {
             </div>
           </div>
         )}
+        </div>
+
+        {/* Add Transaction Default Mode (Mobile & PC) */}
+        <div className="rounded-xl border app-surface p-5">
+          <button
+            type="button"
+            onClick={() => setShowAddEntryModes((v) => !v)}
+            aria-expanded={showAddEntryModes}
+            className="w-full flex items-center justify-between gap-3 text-left"
+          >
+            <div className="min-w-0">
+              <h2 className="text-base font-semibold">Add Transaction Default Mode</h2>
+              <p className="text-xs app-text-muted mt-0.5 truncate">
+                Mobile: {addEntryMode.mobile === 'guided' ? 'Guided Mode' : 'Quick Form'} · PC:{' '}
+                {addEntryMode.desktop === 'guided' ? 'Guided Mode' : 'Quick Form'}
+              </p>
+            </div>
+            <span className="w-7 h-7 rounded-lg border app-border app-surface-elevated flex items-center justify-center shrink-0 app-text-secondary">
+              {showAddEntryModes ? <Minus className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+            </span>
+          </button>
+
+          {showAddEntryModes && (
+            <div className="mt-4 pt-4 border-t app-border grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* Mobile Default Mode */}
+              <div className="rounded-xl border app-border app-surface-elevated p-4 space-y-2.5">
+                <div className="flex items-center gap-2 text-xs font-semibold">
+                  <Smartphone className="w-4 h-4 text-emerald-500 shrink-0" />
+                  <span>Mobile Mode (&lt; 1024px)</span>
+                </div>
+                <div className="grid grid-cols-2 gap-1 p-1 rounded-lg border app-border app-surface">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAddEntryMode((prev) => ({...prev, mobile: 'quick'}));
+                      setSavedMsg('');
+                    }}
+                    className={`py-2 text-xs font-semibold rounded-md transition-colors min-h-[38px] ${
+                      addEntryMode.mobile === 'quick' ? 'bg-emerald-600 text-white' : 'app-text-muted'
+                    }`}
+                  >
+                    Quick Form
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAddEntryMode((prev) => ({...prev, mobile: 'guided'}));
+                      setSavedMsg('');
+                    }}
+                    className={`py-2 text-xs font-semibold rounded-md transition-colors min-h-[38px] ${
+                      addEntryMode.mobile === 'guided'
+                        ? 'bg-emerald-600 text-white'
+                        : 'app-text-muted'
+                    }`}
+                  >
+                    Guided Mode
+                  </button>
+                </div>
+              </div>
+
+              {/* PC / Desktop Default Mode */}
+              <div className="rounded-xl border app-border app-surface-elevated p-4 space-y-2.5">
+                <div className="flex items-center gap-2 text-xs font-semibold">
+                  <Monitor className="w-4 h-4 text-emerald-500 shrink-0" />
+                  <span>PC / Desktop Mode (≥ 1024px)</span>
+                </div>
+                <div className="grid grid-cols-2 gap-1 p-1 rounded-lg border app-border app-surface">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAddEntryMode((prev) => ({...prev, desktop: 'quick'}));
+                      setSavedMsg('');
+                    }}
+                    className={`py-2 text-xs font-semibold rounded-md transition-colors min-h-[38px] ${
+                      addEntryMode.desktop === 'quick'
+                        ? 'bg-emerald-600 text-white'
+                        : 'app-text-muted'
+                    }`}
+                  >
+                    Quick Form
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAddEntryMode((prev) => ({...prev, desktop: 'guided'}));
+                      setSavedMsg('');
+                    }}
+                    className={`py-2 text-xs font-semibold rounded-md transition-colors min-h-[38px] ${
+                      addEntryMode.desktop === 'guided'
+                        ? 'bg-emerald-600 text-white'
+                        : 'app-text-muted'
+                    }`}
+                  >
+                    Guided Mode
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Preferences Save Bar & Confirmation (Below Text Size & Font Zoom) */}

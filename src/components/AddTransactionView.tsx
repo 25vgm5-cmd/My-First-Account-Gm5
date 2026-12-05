@@ -21,7 +21,12 @@ import {
 import {useVault} from '../context/VaultContext';
 import {t} from '../i18n/translations';
 import {useRegisterUnsavedWork} from '../pwa/pwaUpdateManager';
-import type {ActiveTab, Transaction, TransactionType} from '../types/finance';
+import {
+  type ActiveTab,
+  normalizeAddEntryMode,
+  type Transaction,
+  type TransactionType,
+} from '../types/finance';
 import {
   CURRENCY_META,
   findDuplicateTransaction,
@@ -76,10 +81,11 @@ export const AddTransactionView: React.FC<AddTransactionViewProps> = ({
     deleteTransaction,
   } = useVault();
 
-  // Mobile (< 1024px) defaults to Guided Mode; PC (>= 1024px) defaults to Quick Form
-  const [entryMode, setEntryMode] = useState<EntryMode>(() =>
-    typeof window !== 'undefined' && window.innerWidth < 1024 ? 'guided' : 'quick'
-  );
+  // Load user-configured default mode per device from Preferences (defaults: Mobile -> Guided, PC -> Quick)
+  const [entryMode, setEntryMode] = useState<EntryMode>(() => {
+    const modes = normalizeAddEntryMode(settings.addEntryMode);
+    return typeof window !== 'undefined' && window.innerWidth < 1024 ? modes.mobile : modes.desktop;
+  });
   const [guidedStep, setGuidedStep] = useState<GuidedStep>(1);
 
   const [type, setType] = useState<TransactionType>(defaultType);
@@ -137,6 +143,14 @@ export const AddTransactionView: React.FC<AddTransactionViewProps> = ({
     setEditingTxId(null);
     setGuidedStep(1);
   }, [defaultType]);
+
+  useEffect(() => {
+    if (hasUnsavedDraft) return;
+    const modes = normalizeAddEntryMode(settings.addEntryMode);
+    setEntryMode(
+      typeof window !== 'undefined' && window.innerWidth < 1024 ? modes.mobile : modes.desktop
+    );
+  }, [settings.addEntryMode, hasUnsavedDraft]);
 
   // Only fill default if categoryId is missing or deleted, never overwrite a valid user selection
   useEffect(() => {
